@@ -1,0 +1,917 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#2F5D4E">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<meta name="apple-mobile-web-app-title" content="경비장부">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<title>경비 증빙 장부</title>
+<style>
+  :root {
+    --ink: #1C2A26; --paper: #FBFBF8; --line: #D8D5CB;
+    --green: #2F5D4E; --red: #B3372B; --amber: #C88A2D;
+    --safe-b: env(safe-area-inset-bottom, 0px);
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; }
+  body {
+    background: var(--paper); color: var(--ink);
+    font-family: 'Apple SD Gothic Neo', 'Pretendard', system-ui, sans-serif;
+    padding-bottom: calc(96px + var(--safe-b));
+  }
+  button, input, select { font-family: inherit; }
+  button { cursor: pointer; }
+
+  /* ── 헤더 ── */
+  header.top {
+    padding: 18px 16px 12px;
+    display: flex; justify-content: space-between; align-items: flex-end;
+    border-bottom: 3px double var(--ink); margin: 0 16px 14px; padding-left: 0; padding-right: 0;
+  }
+  .eyebrow { font-size: 10px; letter-spacing: .2em; color: var(--green); font-weight: 700; }
+  h1 { font-size: 21px; margin: 2px 0 0; font-weight: 800; }
+  .total-label { font-size: 11px; color: #6B6B60; text-align: right; }
+  .total-value { font-size: 24px; font-weight: 800; color: var(--red); text-align: right; line-height: 1.1; font-variant-numeric: tabular-nums; }
+  .total-value .won { font-size: 13px; color: var(--ink); font-weight: 600; margin-left: 2px; }
+
+  .wrap { padding: 0 16px; }
+
+  /* ── 예산 (접이식) ── */
+  .budget-board { border: 1px solid var(--line); border-radius: 10px; background: #fff; margin-bottom: 14px; overflow: hidden; }
+  .budget-toggle {
+    width: 100%; background: none; border: none; padding: 13px 14px;
+    display: flex; justify-content: space-between; align-items: center;
+    font-size: 14px; font-weight: 700; color: var(--green);
+  }
+  .budget-grid { padding: 2px 14px 14px; display: grid; grid-template-columns: 1fr 1fr; gap: 12px 16px; }
+  .budget-grid.hidden { display: none; }
+  .budget-head { display: flex; justify-content: space-between; align-items: baseline; font-size: 13px; margin-bottom: 4px; }
+  .budget-bar { height: 6px; background: #EDECE4; border-radius: 3px; overflow: hidden; }
+  .budget-fill { height: 100%; border-radius: 3px; }
+  .budget-sub { font-size: 11px; margin-top: 3px; color: #4A4A42; font-variant-numeric: tabular-nums; }
+  .budget-mini { display: flex; gap: 6px; font-size: 11px; color: #6B6B60; font-weight: 400; }
+  .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; margin-right: 2px; }
+
+  /* ── 월 필터 ── */
+  .month-scroll { display: flex; gap: 6px; overflow-x: auto; padding: 2px 16px 12px; -webkit-overflow-scrolling: touch; scrollbar-width: none; }
+  .month-scroll::-webkit-scrollbar { display: none; }
+  .month-tab { flex: 0 0 auto; border: 1px solid var(--line); background: #fff; border-radius: 999px; padding: 8px 14px; font-size: 14px; color: var(--ink); }
+  .month-tab.active { background: var(--ink); color: var(--paper); border-color: var(--ink); font-weight: 700; }
+
+  /* ── 카드 리스트 ── */
+  .cards { display: flex; flex-direction: column; gap: 8px; }
+  .card {
+    background: #fff; border: 1px solid var(--line); border-radius: 10px;
+    padding: 13px 14px; display: flex; align-items: center; gap: 12px;
+  }
+  .card:active { background: #F1F0E9; }
+  .card .info { flex: 1; min-width: 0; }
+  .card .row1 { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+  .card .store { font-weight: 700; font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .card .amount { font-weight: 800; font-size: 16px; font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .card .row2 { display: flex; align-items: center; gap: 8px; margin-top: 4px; font-size: 12px; color: #6B6B60; }
+  .chip { font-size: 11px; border: 1px solid var(--green); color: var(--green); border-radius: 3px; padding: 1px 6px; font-weight: 600; white-space: nowrap; }
+  .warn { color: var(--amber); font-weight: 700; }
+  .sum-line { display: flex; justify-content: space-between; padding: 14px 4px; border-top: 2px solid var(--ink); margin-top: 10px; font-size: 15px; font-weight: 700; }
+  .sum-line .v { color: var(--red); font-size: 18px; font-weight: 800; font-variant-numeric: tabular-nums; }
+  .empty { text-align: center; color: #8A8A7E; padding: 48px 16px; font-size: 14px; line-height: 1.8; }
+
+  /* ── 하단 고정 바 ── */
+  .bottom-bar {
+    position: fixed; left: 0; right: 0; bottom: 0; z-index: 30;
+    background: rgba(251,251,248,.96); backdrop-filter: blur(8px);
+    border-top: 1px solid var(--line);
+    padding: 10px 14px calc(10px + var(--safe-b));
+    display: flex; gap: 8px;
+  }
+  .cam-btn {
+    flex: 1; border: none; background: var(--green); color: #fff;
+    border-radius: 12px; padding: 15px; font-size: 16px; font-weight: 800;
+  }
+  .cam-btn:active { background: #234739; }
+  .cam-btn.busy { background: #6B8B7E; }
+  .side-btn {
+    flex: 0 0 auto; border: 1px solid var(--line); background: #fff; color: var(--ink);
+    border-radius: 12px; padding: 15px 16px; font-size: 15px; font-weight: 600;
+  }
+
+  /* ── 시트(모달) 공통 ── */
+  .overlay {
+    position: fixed; inset: 0; background: rgba(28,42,38,.45); z-index: 40;
+    display: none; align-items: flex-end;
+  }
+  .overlay.show { display: flex; }
+  .sheet-modal {
+    background: var(--paper); width: 100%; border-radius: 16px 16px 0 0;
+    max-height: 88vh; overflow-y: auto; -webkit-overflow-scrolling: touch;
+    padding: 8px 16px calc(20px + var(--safe-b));
+  }
+  .grip { width: 40px; height: 4px; background: var(--line); border-radius: 2px; margin: 6px auto 12px; }
+  .sheet-title { font-size: 16px; font-weight: 800; margin: 2px 0 12px; }
+
+  /* 편집 시트 */
+  .edit-img { width: 100%; max-height: 34vh; object-fit: contain; background: #fff; border: 1px solid var(--line); border-radius: 8px; margin-bottom: 12px; }
+  .f-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .field { display: flex; flex-direction: column; gap: 4px; }
+  .field.wide { grid-column: 1 / -1; }
+  .field span { font-size: 12px; font-weight: 700; color: #6B6B60; }
+  input, select {
+    border: 1px solid var(--line); border-radius: 8px; padding: 12px;
+    font-size: 16px; background: #fff; color: var(--ink); width: 100%;
+  }
+  .edit-actions { display: flex; gap: 8px; margin-top: 14px; }
+  .btn { border-radius: 10px; padding: 13px; font-size: 15px; font-weight: 700; border: 1px solid var(--line); background: #fff; color: var(--ink); }
+  .btn.grow { flex: 1; }
+  .btn.danger { border-color: var(--red); color: var(--red); }
+  .btn.primary { border: none; background: var(--green); color: #fff; }
+  .btn.red { border: none; background: var(--red); color: #fff; }
+
+  /* 메뉴 시트 */
+  .menu-item {
+    width: 100%; text-align: left; background: #fff; border: 1px solid var(--line);
+    border-radius: 10px; padding: 15px 14px; font-size: 15px; font-weight: 600;
+    margin-bottom: 8px; color: var(--ink);
+  }
+  .menu-item small { display: block; font-weight: 400; font-size: 12px; color: #8A8A7E; margin-top: 2px; }
+
+  /* 설정 시트 */
+  .setup-note { font-size: 13px; color: #55554C; line-height: 1.7; background: #F3F6F2; border-radius: 8px; padding: 12px; margin-bottom: 12px; }
+  .key-status { font-size: 13px; font-weight: 700; margin-left: 4px; }
+  .key-status.ok { color: var(--green); }
+  .key-status.none { color: var(--red); }
+
+  /* 첫 설정 배너 */
+  .setup-banner {
+    background: #FFF7EC; border: 1px solid var(--amber); border-radius: 10px;
+    padding: 13px 14px; margin-bottom: 14px; font-size: 13px; line-height: 1.6;
+  }
+  .setup-banner b { color: var(--amber); }
+  .setup-banner button { margin-top: 8px; }
+
+  /* 분석 진행 */
+  .progress-strip {
+    display: none; align-items: center; gap: 10px;
+    background: #F3F6F2; border: 1px solid var(--green); border-radius: 10px;
+    padding: 12px 14px; margin-bottom: 14px; font-size: 14px; font-weight: 600; color: var(--green);
+  }
+  .progress-strip.show { display: flex; }
+  .spinner { width: 16px; height: 16px; border: 2px solid var(--green); border-top-color: transparent; border-radius: 50%; animation: spin .8s linear infinite; flex: 0 0 auto; }
+  @keyframes spin { to { transform: rotate(360deg); } }
+
+  #toast {
+    position: fixed; bottom: calc(104px + var(--safe-b)); left: 50%; transform: translateX(-50%);
+    background: var(--ink); color: var(--paper); padding: 11px 18px; border-radius: 8px;
+    font-size: 13px; z-index: 60; max-width: 92vw; display: none; line-height: 1.5;
+  }
+
+  /* ── 인쇄 뷰 ── */
+  #printView { display: none; background: #E8E7E0; min-height: 100vh; padding-bottom: 40px; }
+  body.printing #appView, body.printing .bottom-bar { display: none; }
+  body.printing #printView { display: block; }
+  body.printing { padding-bottom: 0; }
+  .print-bar {
+    display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    padding: 12px 14px; background: var(--paper); border-bottom: 1px solid var(--line);
+    position: sticky; top: 0; z-index: 10; flex-wrap: wrap;
+  }
+  .print-hint { font-size: 12px; color: #6B6B60; padding: 10px 16px 0; text-align: center; line-height: 1.6; }
+  .sheet {
+    position: relative; background: #fff; width: calc(100% - 24px); max-width: 740px;
+    aspect-ratio: 210 / 297; margin: 16px auto; box-shadow: 0 2px 10px rgba(0,0,0,.12); overflow: hidden;
+  }
+  .sheet img { position: absolute; object-fit: contain; object-position: top left; }
+
+  @media print {
+    .no-print { display: none !important; }
+    body { background: #fff !important; }
+    body.printing #printView { padding: 0; background: #fff; }
+    .sheet {
+      box-shadow: none !important; margin: 0 auto !important; max-width: none !important;
+      width: 100% !important; aspect-ratio: 210 / 297 !important;
+      page-break-after: always; break-after: page;
+    }
+  }
+  @page { size: A4 portrait; margin: 6mm; }
+</style>
+</head>
+<body>
+
+<div id="appView">
+  <div class="wrap">
+    <header class="top">
+      <div>
+        <div class="eyebrow">EXPENSE LEDGER</div>
+        <h1>경비 증빙 장부</h1>
+      </div>
+      <div>
+        <div class="total-label" id="totalLabel">누적 합계</div>
+        <div class="total-value"><span id="totalValue">0</span><span class="won">원</span></div>
+      </div>
+    </header>
+
+    <div class="setup-banner" id="setupBanner" style="display:none">
+      <b>처음 오셨네요!</b> 영수증 인식을 쓰려면 Claude API 키가 필요해요.
+      키는 이 폰에만 저장되고 외부로 나가지 않습니다.
+      <br><button class="btn primary" id="openSetupBtn" style="padding:10px 14px;font-size:14px">API 키 설정하기</button>
+    </div>
+
+    <div class="progress-strip" id="progressStrip">
+      <div class="spinner"></div><span id="progressText">영수증 분석 중…</span>
+    </div>
+
+    <div class="budget-board">
+      <button class="budget-toggle" id="budgetToggle">
+        <span id="budgetTitle">예산 현황</span>
+        <span class="budget-mini" id="budgetMini"></span>
+      </button>
+      <div class="budget-grid" id="budgetGrid"></div>
+    </div>
+  </div>
+
+  <div class="month-scroll" id="monthTabs"></div>
+
+  <div class="wrap">
+    <div id="listArea"></div>
+  </div>
+</div>
+
+<!-- 하단 고정 바 -->
+<div class="bottom-bar no-print">
+  <button class="side-btn" id="menuBtn">⋯</button>
+  <button class="cam-btn" id="camBtn">📷 영수증 촬영</button>
+  <button class="side-btn" id="albumBtn">앨범</button>
+</div>
+<input type="file" id="camInput" accept="image/*" capture="environment" style="display:none">
+<input type="file" id="albumInput" accept="image/*" multiple style="display:none">
+<input type="file" id="restoreInput" accept="application/json,.json" style="display:none">
+
+<!-- 편집 시트 -->
+<div class="overlay" id="editOverlay">
+  <div class="sheet-modal" id="editSheet"></div>
+</div>
+
+<!-- 메뉴 시트 -->
+<div class="overlay" id="menuOverlay">
+  <div class="sheet-modal">
+    <div class="grip"></div>
+    <div class="sheet-title">메뉴</div>
+    <button class="menu-item" id="mPrint">증빙자료 출력<small>A4에 영수증을 날짜순으로 배치해 PDF 저장</small></button>
+    <button class="menu-item" id="mCsv">CSV 내보내기<small>현재 보이는 내역을 엑셀용 파일로</small></button>
+    <button class="menu-item" id="mBackup">백업 내보내기<small>모든 데이터(영수증 이미지 포함)를 파일로 저장</small></button>
+    <button class="menu-item" id="mRestore">백업 불러오기<small>백업 파일에서 복원</small></button>
+    <button class="menu-item" id="mSettings">설정<small>API 키 · 모델</small></button>
+  </div>
+</div>
+
+<!-- 설정 시트 -->
+<div class="overlay" id="settingsOverlay">
+  <div class="sheet-modal">
+    <div class="grip"></div>
+    <div class="sheet-title">설정</div>
+    <div class="setup-note">
+      ① <b>console.anthropic.com</b> 접속 → 로그인<br>
+      ② <b>API Keys</b> 메뉴에서 키 생성 (sk-ant-로 시작)<br>
+      ③ 아래에 붙여넣고 저장 — 키는 이 기기에만 저장됩니다
+    </div>
+    <div class="field wide" style="margin-bottom:10px">
+      <span>Claude API 키 <span class="key-status" id="keyStatus"></span></span>
+      <input type="password" id="apiKeyInput" placeholder="sk-ant-..." autocomplete="off">
+    </div>
+    <div class="field wide" style="margin-bottom:14px">
+      <span>모델</span>
+      <select id="modelSelect">
+        <option value="claude-sonnet-4-6">Sonnet 4.6 — 권장 (빠르고 저렴)</option>
+        <option value="claude-opus-4-8">Opus 4.8 — 최고 정확도</option>
+      </select>
+    </div>
+    <div class="edit-actions">
+      <button class="btn grow" id="testKeyBtn">연결 테스트</button>
+      <button class="btn primary grow" id="saveKeyBtn">저장</button>
+    </div>
+  </div>
+</div>
+
+<!-- 인쇄 뷰 -->
+<div id="printView">
+  <div class="print-bar no-print">
+    <button class="btn" id="backBtn">← 돌아가기</button>
+    <div id="printInfo" style="font-size:12px;color:#666"></div>
+    <button class="btn red" id="doPrintBtn">인쇄 / PDF</button>
+  </div>
+  <div class="print-hint no-print">
+    아이폰: 인쇄 화면에서 <b>공유 아이콘 → 파일에 저장</b>을 누르면 PDF로 저장됩니다
+  </div>
+  <div id="sheets"></div>
+</div>
+
+<div id="toast"></div>
+
+<script>
+"use strict";
+
+/* ───────── 상수 ───────── */
+const ACCOUNTS = ["회식비", "업무식대", "접대비", "업무활동비"];
+const BUDGETS = { 회식비: 450000, 업무식대: 240000, 접대비: 720000, 업무활동비: 720000 };
+const fmt = n => (Number(n) || 0).toLocaleString("ko-KR");
+const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
+const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;" }[c]));
+
+/* ───────── IndexedDB ───────── */
+let _db = null;
+function db() {
+  return new Promise((res, rej) => {
+    if (_db) return res(_db);
+    const r = indexedDB.open("expense-ledger", 1);
+    r.onupgradeneeded = () => r.result.createObjectStore("entries", { keyPath: "id" });
+    r.onsuccess = () => { _db = r.result; res(_db); };
+    r.onerror = () => rej(r.error);
+  });
+}
+async function dbAll() {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const rq = d.transaction("entries").objectStore("entries").getAll();
+    rq.onsuccess = () => res(rq.result || []);
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function dbPut(entry) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const rq = d.transaction("entries", "readwrite").objectStore("entries").put(entry);
+    rq.onsuccess = () => res();
+    rq.onerror = () => rej(rq.error);
+  });
+}
+async function dbDelete(id) {
+  const d = await db();
+  return new Promise((res, rej) => {
+    const rq = d.transaction("entries", "readwrite").objectStore("entries").delete(id);
+    rq.onsuccess = () => res();
+    rq.onerror = () => rej(rq.error);
+  });
+}
+
+/* ───────── 이미지 ───────── */
+function fileToDataUrl(file) {
+  return new Promise((res, rej) => {
+    const r = new FileReader();
+    r.onload = e => res(e.target.result);
+    r.onerror = () => rej(new Error("파일 읽기 실패"));
+    r.readAsDataURL(file);
+  });
+}
+function resizeDataUrl(dataUrl, max, quality) {
+  return new Promise((res, rej) => {
+    const img = new Image();
+    img.onload = () => {
+      let { width, height } = img;
+      if (Math.max(width, height) > max) {
+        const r = max / Math.max(width, height);
+        width = Math.round(width * r); height = Math.round(height * r);
+      }
+      const c = document.createElement("canvas");
+      c.width = width; c.height = height;
+      const ctx = c.getContext("2d");
+      ctx.fillStyle = "#fff"; ctx.fillRect(0, 0, width, height);
+      ctx.drawImage(img, 0, 0, width, height);
+      res(c.toDataURL("image/jpeg", quality));
+    };
+    img.onerror = () => rej(new Error("이미지를 열 수 없습니다"));
+    img.src = dataUrl;
+  });
+}
+function measureAspect(dataUrl) {
+  return new Promise(res => {
+    const img = new Image();
+    img.onload = () => res(img.width / img.height);
+    img.onerror = () => res(0.55);
+    img.src = dataUrl;
+  });
+}
+function cropByBbox(dataUrl, bbox) {
+  return new Promise(res => {
+    if (!Array.isArray(bbox) || bbox.length !== 4) return res(null);
+    const img = new Image();
+    img.onload = () => {
+      try {
+        let [x1, y1, x2, y2] = bbox.map(Number);
+        if ([x1, y1, x2, y2].some(isNaN)) return res(null);
+        x1 = Math.max(0, x1 - 2); y1 = Math.max(0, y1 - 2);
+        x2 = Math.min(100, x2 + 2); y2 = Math.min(100, y2 + 2);
+        const w = (x2 - x1) / 100 * img.width, h = (y2 - y1) / 100 * img.height;
+        const area = w * h, full = img.width * img.height;
+        if (w <= 0 || h <= 0 || area < full * 0.08 || area > full * 0.96) return res(null);
+        const c = document.createElement("canvas");
+        c.width = Math.round(w); c.height = Math.round(h);
+        c.getContext("2d").drawImage(img, x1 / 100 * img.width, y1 / 100 * img.height, w, h, 0, 0, w, h);
+        res(c.toDataURL("image/jpeg", 0.9));
+      } catch { res(null); }
+    };
+    img.onerror = () => res(null);
+    img.src = dataUrl;
+  });
+}
+
+/* ───────── Claude API (tool_use 스키마 강제) ───────── */
+const RECEIPT_TOOL = {
+  name: "record_receipt",
+  description: "영수증 이미지에서 읽어낸 정보를 구조화하여 기록한다.",
+  input_schema: {
+    type: "object",
+    properties: {
+      상호명: { type: "string", description: "영수증에 인쇄된 매장/업체명 (지점명 포함 가능)" },
+      사용일: { type: "string", description: "거래일시·승인일시의 날짜. YYYY-MM-DD. 2자리 연도는 20XX로 해석" },
+      금액: { type: "integer", description: "합계·총액·승인금액 등 최종 결제 금액 (원 단위 정수)" },
+      계정과목: { type: "string", enum: ACCOUNTS, description: "회식비=팀 회식/저녁 술자리, 업무식대=업무 중 식사/점심/야근식대, 접대비=거래처·외부인 접대, 업무활동비=그 외 업무용 지출" },
+      적요: { type: "string", description: "품목에 근거한 간결한 지출 사유 한 문장" },
+      주요품목: { type: "string", description: "대표 품목 1~3개 요약" },
+      영수증영역: {
+        type: "array", items: { type: "number" }, minItems: 4, maxItems: 4,
+        description: "사진에서 영수증 종이가 차지하는 직사각형 [x1,y1,x2,y2]. 좌상단(0,0)~우하단(100,100) 퍼센트 좌표. 꽉 차면 [0,0,100,100]"
+      },
+      판독신뢰도: { type: "string", enum: ["높음", "보통", "낮음"], description: "글자 판독 확신 정도" }
+    },
+    required: ["상호명", "사용일", "금액", "계정과목", "적요", "영수증영역"]
+  }
+};
+
+const getKey = () => localStorage.getItem("anthropic-api-key") || "";
+const getModel = () => localStorage.getItem("model") || "claude-sonnet-4-6";
+
+async function callClaude(base64) {
+  const key = getKey();
+  if (!key) throw new Error("API 키가 없습니다. 메뉴 → 설정에서 키를 입력하세요.");
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": key,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true"
+    },
+    body: JSON.stringify({
+      model: getModel(),
+      max_tokens: 1500,
+      tools: [RECEIPT_TOOL],
+      tool_choice: { type: "tool", name: "record_receipt" },
+      messages: [{
+        role: "user",
+        content: [
+          { type: "image", source: { type: "base64", media_type: "image/jpeg", data: base64 } },
+          { type: "text", text: "이 한국 영수증을 아주 꼼꼼히 판독해서 record_receipt 도구로 기록해. 흐릿하거나 기울어져 있어도 최대한 추정해서 읽어. 금액은 반드시 최종 결제 금액(합계)이어야 한다." }
+        ]
+      }]
+    })
+  });
+  const data = await res.json();
+  if (data.error) throw new Error("API 오류: " + (data.error.message || data.error.type || ""));
+  const tu = (data.content || []).find(b => b.type === "tool_use");
+  if (!tu || !tu.input) throw new Error("구조화 응답 없음");
+  return tu.input;
+}
+
+async function analyzeReceipt(dataUrl) {
+  const scaled = await resizeDataUrl(dataUrl, 1568, 0.85);
+  const base64 = scaled.split(",")[1];
+  try {
+    return await callClaude(base64);
+  } catch (e) {
+    if (/API 키|401|invalid x-api-key|credit/i.test(e.message)) throw e;
+    await new Promise(r => setTimeout(r, 800));
+    return await callClaude(base64);
+  }
+}
+
+/* ───────── 상태 ───────── */
+let entries = [];
+let monthFilter = "전체";
+let queue = 0;
+let budgetOpen = false;
+
+function quarterOf(d) {
+  if (!d || d.length < 7) return null;
+  return d.slice(0, 4) + "-Q" + (Math.floor((Number(d.slice(5, 7)) - 1) / 3) + 1);
+}
+function quarterLabel(q) {
+  if (!q) return "";
+  const [y, qq] = q.split("-Q");
+  return y + "년 " + qq + "분기";
+}
+function showToast(msg, ms = 4000) {
+  const t = document.getElementById("toast");
+  t.textContent = msg; t.style.display = "block";
+  clearTimeout(t._timer);
+  t._timer = setTimeout(() => t.style.display = "none", ms);
+}
+const filtered = () => monthFilter === "전체" ? entries : entries.filter(e => (e.사용일 || "").startsWith(monthFilter));
+const sortEntries = () => entries.sort((a, b) => (b.사용일 || "").localeCompare(a.사용일 || ""));
+
+/* ───────── 렌더링 ───────── */
+function renderAll() { renderTotal(); renderBudget(); renderMonths(); renderList(); renderBanner(); }
+
+function renderBanner() {
+  document.getElementById("setupBanner").style.display = getKey() ? "none" : "block";
+}
+
+function renderTotal() {
+  document.getElementById("totalLabel").textContent = monthFilter === "전체" ? "누적 합계" : monthFilter.replace("-", ".") + " 합계";
+  document.getElementById("totalValue").textContent = fmt(filtered().reduce((s, e) => s + (Number(e.금액) || 0), 0));
+}
+
+function renderBudget() {
+  const aq = monthFilter !== "전체" ? quarterOf(monthFilter + "-01") : quarterOf(new Date().toISOString().slice(0, 10));
+  document.getElementById("budgetTitle").textContent = quarterLabel(aq) + " 예산";
+  const sums = {}; ACCOUNTS.forEach(a => sums[a] = 0);
+  entries.forEach(e => { if (quarterOf(e.사용일) === aq && sums[e.계정과목] != null) sums[e.계정과목] += Number(e.금액) || 0; });
+
+  document.getElementById("budgetMini").innerHTML = ACCOUNTS.map(a => {
+    const pct = Math.round(sums[a] / BUDGETS[a] * 100);
+    const color = sums[a] > BUDGETS[a] ? "var(--red)" : pct >= 80 ? "var(--amber)" : "var(--green)";
+    return `<span><span class="dot" style="background:${color}"></span>${pct}%</span>`;
+  }).join("") + `<span style="margin-left:4px">${budgetOpen ? "▴" : "▾"}</span>`;
+
+  const grid = document.getElementById("budgetGrid");
+  grid.className = "budget-grid" + (budgetOpen ? "" : " hidden");
+  grid.innerHTML = ACCOUNTS.map(a => {
+    const used = sums[a], budget = BUDGETS[a];
+    const pctReal = Math.round(used / budget * 100), pct = Math.min(100, pctReal);
+    const over = used > budget;
+    const color = over ? "var(--red)" : pct >= 80 ? "var(--amber)" : "var(--green)";
+    return `<div>
+      <div class="budget-head"><span style="font-weight:700">${a}</span>
+        <span style="font-size:12px;color:${over ? "var(--red)" : "#6B6B60"}">${pctReal}%</span></div>
+      <div class="budget-bar"><div class="budget-fill" style="width:${pct}%;background:${color}"></div></div>
+      <div class="budget-sub" style="${over ? "color:var(--red)" : ""}">${fmt(used)} / ${fmt(budget)}</div>
+    </div>`;
+  }).join("");
+}
+
+function renderMonths() {
+  const set = new Set(entries.map(e => (e.사용일 || "").slice(0, 7)).filter(Boolean));
+  const months = ["전체", ...[...set].sort().reverse()];
+  if (!months.includes(monthFilter)) monthFilter = "전체";
+  document.getElementById("monthTabs").innerHTML = months.map(m =>
+    `<button class="month-tab ${m === monthFilter ? "active" : ""}" data-m="${m}">${m === "전체" ? "전체" : m.replace("-", ".")}</button>`
+  ).join("");
+  document.querySelectorAll(".month-tab").forEach(b =>
+    b.onclick = () => { monthFilter = b.dataset.m; renderAll(); });
+}
+
+function renderList() {
+  const f = filtered();
+  const area = document.getElementById("listArea");
+  if (!f.length) {
+    area.innerHTML = `<div class="empty">아직 기입된 지출이 없습니다.<br>아래 <b>영수증 촬영</b>을 눌러 시작하세요.</div>`;
+    return;
+  }
+  const total = f.reduce((s, e) => s + (Number(e.금액) || 0), 0);
+  area.innerHTML = `<div class="cards">` + f.map(e => `
+    <div class="card" data-id="${e.id}">
+      <div class="info">
+        <div class="row1">
+          <span class="store">${esc(e.상호명) || "—"}</span>
+          <span class="amount">${fmt(e.금액)}<span style="font-size:12px;font-weight:600">원</span></span>
+        </div>
+        <div class="row2">
+          <span class="mono">${esc(e.사용일)}</span>
+          <span class="chip">${esc(e.계정과목)}</span>
+          ${e.신뢰도낮음 ? `<span class="warn">⚠ 확인 필요</span>` : ""}
+        </div>
+      </div>
+    </div>`).join("") + `</div>
+    <div class="sum-line"><span>합계 · ${f.length}건</span><span class="v">${fmt(total)}원</span></div>`;
+  document.querySelectorAll(".card").forEach(c => c.onclick = () => openEdit(c.dataset.id));
+}
+
+/* ───────── 편집 시트 ───────── */
+function openEdit(id) {
+  const e = entries.find(x => x.id === id);
+  if (!e) return;
+  const sheet = document.getElementById("editSheet");
+  sheet.innerHTML = `
+    <div class="grip"></div>
+    <div class="sheet-title">증빙 수정</div>
+    ${e.image ? `<img class="edit-img" src="${e.image}" alt="영수증">` : ""}
+    <div class="f-grid">
+      <label class="field wide"><span>상호명</span><input data-f="상호명" value="${esc(e.상호명)}"></label>
+      <label class="field"><span>사용일</span><input data-f="사용일" type="date" value="${esc(e.사용일)}"></label>
+      <label class="field"><span>금액(원)</span><input data-f="금액" type="number" inputmode="numeric" style="text-align:right" value="${Number(e.금액) || 0}"></label>
+      <label class="field wide"><span>계정과목</span><select data-f="계정과목">
+        ${ACCOUNTS.map(a => `<option ${a === e.계정과목 ? "selected" : ""}>${a}</option>`).join("")}
+      </select></label>
+      <label class="field wide"><span>적요</span><input data-f="적요" value="${esc(e.적요)}" placeholder="지출 사유"></label>
+    </div>
+    <div class="edit-actions">
+      <button class="btn grow" data-act="rean">AI 재분석</button>
+      <button class="btn danger" data-act="del">삭제</button>
+      <button class="btn primary grow" data-act="done">완료</button>
+    </div>`;
+
+  sheet.querySelectorAll("[data-f]").forEach(inp => {
+    inp.onchange = async () => {
+      const field = inp.dataset.f;
+      e[field] = field === "금액" ? Number(inp.value) || 0 : inp.value;
+      if (field === "금액" || field === "상호명") e.신뢰도낮음 = false;
+      await dbPut(e);
+    };
+  });
+  sheet.querySelector("[data-act=done]").onclick = () => { closeOverlays(); sortEntries(); renderAll(); };
+  sheet.querySelector("[data-act=del]").onclick = async () => {
+    if (!confirm("이 증빙을 삭제할까요?")) return;
+    await dbDelete(e.id);
+    entries = entries.filter(x => x.id !== e.id);
+    closeOverlays(); renderAll();
+  };
+  sheet.querySelector("[data-act=rean]").onclick = async ev => {
+    const btn = ev.target;
+    btn.disabled = true; btn.textContent = "분석 중…";
+    try {
+      const parsed = await analyzeReceipt(e.image);
+      applyParsed(e, parsed, true);
+      await dbPut(e);
+      sortEntries(); renderAll();
+      openEdit(e.id);
+      showToast("재분석 완료" + (e.신뢰도낮음 ? " — 판독 신뢰도 낮음, 금액 확인 권장" : ""));
+    } catch (err) {
+      btn.disabled = false; btn.textContent = "AI 재분석";
+      showToast("재분석 실패: " + err.message.slice(0, 120));
+    }
+  };
+  document.getElementById("editOverlay").classList.add("show");
+}
+
+function applyParsed(entry, parsed, keepOnEmpty) {
+  const val = (p, cur) => keepOnEmpty ? (p || cur) : (p || "");
+  entry.상호명 = val(parsed.상호명, entry.상호명);
+  entry.사용일 = /^\d{4}-\d{2}-\d{2}$/.test(parsed.사용일 || "") ? parsed.사용일 : (entry.사용일 || new Date().toISOString().slice(0, 10));
+  const amt = Number(String(parsed.금액 ?? "").replace(/[^\d]/g, ""));
+  entry.금액 = amt || (keepOnEmpty ? entry.금액 : 0) || 0;
+  entry.계정과목 = ACCOUNTS.includes(parsed.계정과목) ? parsed.계정과목 : (entry.계정과목 || ACCOUNTS[0]);
+  entry.적요 = val(parsed.적요, entry.적요);
+  entry.주요품목 = val(parsed.주요품목, entry.주요품목);
+  entry.신뢰도낮음 = parsed.판독신뢰도 === "낮음";
+}
+
+/* ───────── 업로드 ───────── */
+async function handleFiles(files) {
+  const list = [...files].filter(f => f.type.startsWith("image/") || /\.(heic|heif)$/i.test(f.name));
+  if (!list.length) { showToast("이미지 파일이 아니에요."); return; }
+  if (!getKey()) { openSettings(); showToast("먼저 API 키를 설정해 주세요."); return; }
+  queue += list.length; updateProgress();
+  for (const file of list) {
+    try {
+      let dataUrl;
+      try {
+        dataUrl = await fileToDataUrl(file);
+        dataUrl = await resizeDataUrl(dataUrl, 2000, 0.9);
+      } catch (e) { showToast("이미지를 열 수 없어요: " + file.name); continue; }
+
+      let parsed = {}, failMsg = null;
+      try { parsed = await analyzeReceipt(dataUrl); }
+      catch (e) { failMsg = e.message; }
+
+      let finalImage = dataUrl;
+      if (parsed.영수증영역) {
+        const cropped = await cropByBbox(dataUrl, parsed.영수증영역);
+        if (cropped) finalImage = cropped;
+      }
+      const entry = { id: uid(), image: finalImage, createdAt: Date.now(), 비율: await measureAspect(finalImage) };
+      applyParsed(entry, parsed, false);
+      await dbPut(entry);
+      entries.push(entry); sortEntries(); renderAll();
+      if (failMsg) {
+        showToast("분석 실패: " + failMsg.slice(0, 110));
+        openEdit(entry.id);
+      } else if (entry.신뢰도낮음) {
+        showToast("등록 완료 — 판독 신뢰도가 낮아 ⚠ 표시했어요. 금액을 확인해 주세요.");
+      }
+    } finally {
+      queue--; updateProgress();
+    }
+  }
+}
+function updateProgress() {
+  const strip = document.getElementById("progressStrip");
+  const cam = document.getElementById("camBtn");
+  if (queue > 0) {
+    strip.classList.add("show");
+    document.getElementById("progressText").textContent = "영수증 " + queue + "건 분석 중…";
+    cam.classList.add("busy");
+  } else {
+    strip.classList.remove("show");
+    cam.classList.remove("busy");
+  }
+}
+
+/* ───────── CSV / 백업 ───────── */
+function downloadBlob(blob, name) {
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 5000);
+}
+function exportCSV() {
+  const f = filtered();
+  const head = "사용일,상호명,금액,계정과목,적요\n";
+  const rows = f.map(e => [e.사용일, e.상호명, e.금액, e.계정과목, e.적요]
+    .map(v => '"' + String(v ?? "").replace(/"/g, '""') + '"').join(",")).join("\n");
+  downloadBlob(new Blob(["\uFEFF" + head + rows], { type: "text/csv;charset=utf-8" }),
+    "경비내역_" + (monthFilter === "전체" ? "전체" : monthFilter) + ".csv");
+}
+function exportBackup() {
+  const payload = { app: "expense-ledger", version: 1, exportedAt: new Date().toISOString(), entries };
+  downloadBlob(new Blob([JSON.stringify(payload)], { type: "application/json" }),
+    "경비장부백업_" + new Date().toISOString().slice(0, 10) + ".json");
+  showToast("백업 파일을 저장했어요. 파일 앱이나 클라우드에 보관하세요.");
+}
+async function importBackup(file) {
+  try {
+    const text = await file.text();
+    const data = JSON.parse(text);
+    if (data.app !== "expense-ledger" || !Array.isArray(data.entries)) throw new Error("형식이 다른 파일");
+    let added = 0, skipped = 0;
+    for (const e of data.entries) {
+      if (!e.id) continue;
+      if (entries.find(x => x.id === e.id)) { skipped++; continue; }
+      await dbPut(e); entries.push(e); added++;
+    }
+    sortEntries(); renderAll();
+    showToast("복원 완료: " + added + "건 추가" + (skipped ? ", " + skipped + "건은 이미 있어 건너뜀" : ""));
+  } catch (e) {
+    showToast("복원 실패: " + e.message);
+  }
+}
+
+/* ───────── 테트리스식 A4 배치 ───────── */
+function packPages(items) {
+  const W = 1000, H = 1414, PAD = 24, GAP = 10, COLS = 3;
+  const innerW = W - PAD * 2, innerH = H - PAD * 2;
+  const colW = (innerW - GAP * (COLS - 1)) / COLS;
+  const pages = [];
+  let colH = Array(COLS).fill(0), placed = [];
+  const flush = () => { if (placed.length) pages.push(placed); placed = []; colH = Array(COLS).fill(0); };
+  for (const it of items) {
+    const aspect = it.비율 || 0.55;
+    const span = aspect > 1.15 ? 2 : 1;
+    let w = span === 2 ? colW * 2 + GAP : colW;
+    let h = w / aspect;
+    if (h > innerH) { h = innerH; w = Math.min(h * aspect, w); }
+    const tryPlace = () => {
+      if (span === 1) {
+        let best = -1, bestY = Infinity;
+        for (let c = 0; c < COLS; c++)
+          if (colH[c] + h <= innerH && colH[c] < bestY) { bestY = colH[c]; best = c; }
+        if (best < 0) return false;
+        placed.push({ ...it, x: PAD + best * (colW + GAP), y: PAD + colH[best], w, h });
+        colH[best] += h + GAP; return true;
+      } else {
+        let best = -1, bestY = Infinity;
+        for (let c = 0; c < COLS - 1; c++) {
+          const y = Math.max(colH[c], colH[c + 1]);
+          if (y + h <= innerH && y < bestY) { bestY = y; best = c; }
+        }
+        if (best < 0) return false;
+        placed.push({ ...it, x: PAD + best * (colW + GAP), y: PAD + bestY, w, h });
+        colH[best] = colH[best + 1] = bestY + h + GAP; return true;
+      }
+    };
+    if (!tryPlace()) {
+      flush();
+      if (!tryPlace()) {
+        placed.push({ ...it, x: PAD, y: PAD, w: Math.min(w, innerW), h: Math.min(h, innerH) });
+        flush();
+      }
+    }
+  }
+  flush();
+  return { pages, W, H };
+}
+
+function openPrintView() {
+  const items = filtered().filter(e => e.image)
+    .sort((a, b) => (a.사용일 || "").localeCompare(b.사용일 || ""));
+  if (!items.length) { showToast("출력할 영수증이 없어요."); return; }
+  const { pages, W, H } = packPages(items);
+  document.getElementById("printInfo").textContent =
+    "영수증 " + items.length + "장 · A4 " + pages.length + "매 · 날짜순";
+  document.getElementById("sheets").innerHTML = pages.map(page =>
+    `<div class="sheet">` + page.map(it =>
+      `<img src="${it.image}" style="left:${(it.x / W * 100).toFixed(3)}%;top:${(it.y / H * 100).toFixed(3)}%;width:${(it.w / W * 100).toFixed(3)}%;height:${(it.h / H * 100).toFixed(3)}%">`
+    ).join("") + `</div>`
+  ).join("");
+  document.body.classList.add("printing");
+  window.scrollTo(0, 0);
+}
+
+/* ───────── 시트/메뉴 제어 ───────── */
+function closeOverlays() {
+  document.querySelectorAll(".overlay").forEach(o => o.classList.remove("show"));
+}
+function openSettings() {
+  closeOverlays();
+  document.getElementById("settingsOverlay").classList.add("show");
+}
+
+/* ───────── 초기화 ───────── */
+async function init() {
+  /* 저장소 영구화 요청 (iOS 삭제 방지에 도움) */
+  if (navigator.storage && navigator.storage.persist) {
+    try { await navigator.storage.persist(); } catch {}
+  }
+  /* 서비스워커 (https에서만) */
+  if ("serviceWorker" in navigator && location.protocol === "https:") {
+    navigator.serviceWorker.register("./sw.js").catch(() => {});
+  }
+
+  /* 설정 */
+  const keyInput = document.getElementById("apiKeyInput");
+  const keyStatus = document.getElementById("keyStatus");
+  const modelSelect = document.getElementById("modelSelect");
+  const refreshKeyStatus = () => {
+    if (getKey()) { keyStatus.textContent = "저장됨 ✓"; keyStatus.className = "key-status ok"; }
+    else { keyStatus.textContent = "미설정"; keyStatus.className = "key-status none"; }
+  };
+  keyInput.value = getKey();
+  modelSelect.value = getModel();
+  refreshKeyStatus();
+  document.getElementById("saveKeyBtn").onclick = () => {
+    localStorage.setItem("anthropic-api-key", keyInput.value.trim());
+    refreshKeyStatus(); renderBanner();
+    showToast(getKey() ? "API 키를 저장했어요." : "키를 지웠어요.");
+    if (getKey()) closeOverlays();
+  };
+  modelSelect.onchange = () => localStorage.setItem("model", modelSelect.value);
+  document.getElementById("testKeyBtn").onclick = async ev => {
+    const btn = ev.target;
+    localStorage.setItem("anthropic-api-key", keyInput.value.trim());
+    refreshKeyStatus(); renderBanner();
+    btn.disabled = true; btn.textContent = "테스트 중…";
+    try {
+      const res = await fetch("https://api.anthropic.com/v1/messages", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          "x-api-key": getKey(),
+          "anthropic-version": "2023-06-01",
+          "anthropic-dangerous-direct-browser-access": "true"
+        },
+        body: JSON.stringify({ model: getModel(), max_tokens: 1000, messages: [{ role: "user", content: "OK라고만 답해" }] })
+      });
+      const data = await res.json();
+      if (data.error) throw new Error(data.error.message || data.error.type);
+      showToast("연결 성공! 이제 영수증을 촬영해 보세요.");
+    } catch (e) {
+      showToast("연결 실패: " + e.message.slice(0, 120));
+    } finally {
+      btn.disabled = false; btn.textContent = "연결 테스트";
+    }
+  };
+
+  /* 예산 접기 */
+  document.getElementById("budgetToggle").onclick = () => { budgetOpen = !budgetOpen; renderBudget(); };
+
+  /* 업로드 */
+  const camInput = document.getElementById("camInput");
+  const albumInput = document.getElementById("albumInput");
+  document.getElementById("camBtn").onclick = () => camInput.click();
+  document.getElementById("albumBtn").onclick = () => albumInput.click();
+  camInput.onchange = () => { handleFiles(camInput.files); camInput.value = ""; };
+  albumInput.onchange = () => { handleFiles(albumInput.files); albumInput.value = ""; };
+
+  /* 메뉴 */
+  document.getElementById("menuBtn").onclick = () => document.getElementById("menuOverlay").classList.add("show");
+  document.getElementById("mPrint").onclick = () => { closeOverlays(); openPrintView(); };
+  document.getElementById("mCsv").onclick = () => { closeOverlays(); exportCSV(); };
+  document.getElementById("mBackup").onclick = () => { closeOverlays(); exportBackup(); };
+  document.getElementById("mRestore").onclick = () => { closeOverlays(); document.getElementById("restoreInput").click(); };
+  document.getElementById("mSettings").onclick = openSettings;
+  document.getElementById("openSetupBtn").onclick = openSettings;
+  document.getElementById("restoreInput").onchange = ev => {
+    if (ev.target.files[0]) importBackup(ev.target.files[0]);
+    ev.target.value = "";
+  };
+
+  /* 오버레이 바깥 탭으로 닫기 */
+  document.querySelectorAll(".overlay").forEach(o => {
+    o.addEventListener("click", ev => { if (ev.target === o) closeOverlays(); });
+  });
+
+  /* 인쇄 뷰 */
+  document.getElementById("backBtn").onclick = () => document.body.classList.remove("printing");
+  document.getElementById("doPrintBtn").onclick = () => window.print();
+
+  /* 데이터 로드 */
+  entries = await dbAll();
+  sortEntries();
+  renderAll();
+}
+init();
+</script>
+</body>
+</html>
